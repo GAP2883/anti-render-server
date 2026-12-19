@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My Mobile Render Cloud</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#151d31;--muted:#91a0ba;--line:#293650;--green:#3ddc97;--red:#ff7185}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(140deg,#0b1020,#111a2c);color:#eef3ff;font:15px system-ui,sans-serif}
+main{max-width:1050px;margin:auto;padding:26px 18px 60px}.top,.section,.shead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:25px;margin:0}.sub,.k,small,footer{color:var(--muted)}.pill{border:1px solid var(--line);padding:7px 11px;border-radius:99px;color:var(--green)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:13px;margin:24px 0}.card,.service{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:17px}
+.k{font-size:13px}.v{font-size:25px;font-weight:700;margin-top:7px}.section{margin:28px 0 13px}.services{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:13px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);margin-right:6px}.dot.on{background:var(--green)}
+.actions{display:flex;gap:8px;margin-top:16px}button{border:1px solid var(--line);background:#202c46;color:#fff;padding:8px 13px;border-radius:9px;font-weight:600}button.primary{background:#596ce0}button:disabled{opacity:.4}
+#logs{white-space:pre-wrap;overflow:auto;max-height:300px;background:#080d18;border:1px solid var(--line);padding:13px;border-radius:10px;color:#b9c7df;font:12px monospace}footer{margin-top:35px;font-size:12px}
+</style></head><body><main>
+<div class="top"><div><h1>My Mobile Render Cloud</h1><div class="sub">Your Android · Local hosting control panel</div></div><span class="pill" id="hoststatus">Connecting</span></div>
+<div class="grid"><div class="card"><div class="k">Memory usage</div><div class="v" id="memory">—</div><small id="memorydetail">Waiting</small></div>
+<div class="card"><div class="k">Storage usage</div><div class="v" id="disk">—</div><small id="diskdetail">Home filesystem</small></div>
+<div class="card"><div class="k">Device uptime</div><div class="v" id="uptime">—</div><small>Since last boot</small></div></div>
+<div class="section"><h2>Managed services</h2><button onclick="refresh()">Refresh</button></div><div class="services" id="services"><div class="card">Loading…</div></div>
+<div class="section"><h2>Service logs</h2><small id="logtitle">Select a service</small></div><pre id="logs">No service selected.</pre>
+<footer>Local-only starter · Keep this panel on 127.0.0.1 · Android may suspend background processes.</footer></main>
+<script>
+const fmt=n=>{const u=['B','KB','MB','GB'];let i=0;while(n>=1024&&i<3){n/=1024;i++}return n.toFixed(1)+' '+u[i]};
+async function api(url,options={}){const r=await fetch(url,options);const d=await r.json();if(!r.ok)throw Error(d.detail||'Request failed');return d}
+async function refresh(){try{
+const h=await api('/api/health');hoststatus.textContent='Host online';memory.textContent=h.memory.percent.toFixed(0)+'%';memorydetail.textContent=fmt(h.memory.used)+' / '+fmt(h.memory.total);disk.textContent=h.disk.percent.toFixed(0)+'%';diskdetail.textContent=fmt(h.disk.used)+' / '+fmt(h.disk.total);
+const s=h.uptime_seconds;uptime.textContent=Math.floor(s/86400)+'d '+Math.floor(s%86400/3600)+'h';
+const list=await api('/api/services');services.innerHTML='';
+if(!list.length)services.innerHTML='<div class="card">No services configured. Review config/services.example.json and create config/services.json.</div>';
+list.forEach(x=>{const el=document.createElement('div');el.className='service';el.innerHTML='<div class="shead"><strong></strong><span class="state"></span></div><small></small><div class="actions"><button class="primary">Start</button><button>Stop</button><button>Logs</button></div>';
+el.querySelector('strong').textContent=x.label;el.querySelector('.state').innerHTML='<i class="dot '+(x.running?'on':'')+'"></i>'+(x.running?'Running · PID '+x.pid:'Stopped');el.querySelector('small').textContent=x.name;
+const b=el.querySelectorAll('button');b[0].disabled=x.running;b[1].disabled=!x.running;b[0].onclick=()=>act(x.name,'start');b[1].onclick=()=>act(x.name,'stop');b[2].onclick=()=>showLogs(x.name);services.appendChild(el)});
+}catch(e){hoststatus.textContent='Offline';console.error(e)}}
+async function act(name,action){try{await api('/api/services/'+encodeURIComponent(name)+'/'+action,{method:'POST'});await refresh()}catch(e){alert(e.message)}}
+async function showLogs(name){try{const d=await api('/api/services/'+encodeURIComponent(name)+'/logs');logtitle.textContent=name;logs.textContent=d.lines.join('\n')||'No logs yet.'}catch(e){logs.textContent=e.message}}
+refresh();setInterval(refresh,5000);
+</script></body></html>
