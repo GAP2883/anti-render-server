@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.py[cod]
+.env
+config/services.json
+logs/*
+!logs/.gitkeep
+*.pid
+.DS_Store
