@@ -10,9 +10,10 @@ from pydantic import BaseModel, Field
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "config" / "services.json"
 LOGS = ROOT / "logs"
+STATE = LOGS / "service-pids.json"
 LOGS.mkdir(exist_ok=True)
 CONFIG.parent.mkdir(exist_ok=True)
-app = FastAPI(title="My Mobile Render Cloud", version="0.1.0")
+app = FastAPI(title="My Mobile Render Cloud", version="0.2.0")
 children: dict[str, subprocess.Popen] = {}
 
 class ServiceSpec(BaseModel):
@@ -21,6 +22,43 @@ class ServiceSpec(BaseModel):
     command: list[str] = Field(min_length=1)
     cwd: str
     log_file: str
+
+class ProcessHandle:
+    def __init__(self, pid: int, start_ticks: int):
+        self.pid, self.start_ticks = pid, start_ticks
+    def poll(self):
+        return None if process_matches(self.pid, self.start_ticks) else 0
+    def wait(self, timeout=None):
+        deadline = None if timeout is None else time.monotonic() + timeout
+        while self.poll() is None:
+            if deadline is not None and time.monotonic() >= deadline:
+                raise subprocess.TimeoutExpired("service", timeout)
+            time.sleep(0.1)
+        return 0
+
+def read_state():
+    try:
+        data = json.loads(STATE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+def write_state(data):
+    temp = STATE.with_suffix(".tmp")
+    temp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    os.replace(temp, STATE)
+
+def proc_start_ticks(pid):
+    try:
+        raw = Path(f"/proc/{pid}/stat").read_text()
+        tail = raw[raw.rfind(")") + 2:].split()
+        return int(tail[19])
+    except (OSError, ValueError, IndexError):
+        return None
+
+def process_matches(pid, ticks):
+    current = proc_start_ticks(pid)
+    return current is not None and current == ticks
 
 def load_services() -> list[dict[str, Any]]:
     if not CONFIG.exists():
@@ -49,6 +87,19 @@ def get_process(name: str):
     if proc and proc.poll() is None:
         return proc
     children.pop(name, None)
+    state = read_state()
+    saved = state.get(name)
+    if isinstance(saved, dict):
+        try:
+            pid, ticks = int(saved["pid"]), int(saved["start_ticks"])
+        except (KeyError, TypeError, ValueError):
+            pid, ticks = -1, -1
+        if pid > 1 and process_matches(pid, ticks):
+            handle = ProcessHandle(pid, ticks)
+            children[name] = handle
+            return handle
+        state.pop(name, None)
+        write_state(state)
     return None
 
 def get_log_path(spec):
@@ -80,8 +131,7 @@ def health():
     except (OSError, ValueError, IndexError):
         uptime = 0
     disk = shutil.disk_usage(str(Path.home()))
-    return {"status":"online","uptime_seconds":int(uptime),
-            "memory":mem,
+    return {"status":"online","uptime_seconds":int(uptime),"memory":mem,
             "disk":{"total":disk.total,"used":disk.used,"percent":disk.used / disk.total * 100 if disk.total else 0}}
 
 @app.get("/api/services")
@@ -111,7 +161,17 @@ def start_service(name: str):
         log.close()
         raise
     log.close()
+    ticks=proc_start_ticks(proc.pid)
+    if ticks is None:
+        try:
+            os.killpg(proc.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        raise HTTPException(500,"Could not verify the new service process")
     children[name]=proc
+    state=read_state()
+    state[name]={"pid":proc.pid,"start_ticks":ticks,"started_at":int(time.time())}
+    write_state(state)
     return {"ok":True,"pid":proc.pid}
 
 @app.post("/api/services/{name}/stop")
@@ -120,14 +180,20 @@ def stop_service(name: str):
     if not proc:
         return {"ok":True,"message":"Not running"}
     try:
+        if not process_matches(proc.pid, proc.start_ticks):
+            raise ProcessLookupError
         os.killpg(proc.pid,signal.SIGTERM)
         proc.wait(timeout=5)
     except subprocess.TimeoutExpired:
-        os.killpg(proc.pid,signal.SIGKILL)
+        if process_matches(proc.pid, proc.start_ticks):
+            os.killpg(proc.pid,signal.SIGKILL)
         proc.wait(timeout=2)
     except ProcessLookupError:
         pass
     children.pop(name,None)
+    state=read_state()
+    state.pop(name,None)
+    write_state(state)
     return {"ok":True,"message":"Stopped"}
 
 @app.get("/api/services/{name}/logs")
