@@ -2,7 +2,7 @@ from __future__ import annotations
 import json, os, signal, subprocess, time
 from pathlib import Path
 from typing import Any
-import psutil
+import shutil
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
@@ -64,11 +64,25 @@ def dashboard():
 
 @app.get("/api/health")
 def health():
-    mem = psutil.virtual_memory()
-    disk = psutil.disk_usage(str(Path.home()))
-    return {"status":"online","uptime_seconds":int(time.time()-psutil.boot_time()),
-            "memory":{"total":mem.total,"used":mem.used,"percent":mem.percent},
-            "disk":{"total":disk.total,"used":disk.used,"percent":disk.percent}}
+    meminfo = {}
+    try:
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            key, value = line.split(":", 1)
+            meminfo[key] = int(value.strip().split()[0]) * 1024
+        total = meminfo.get("MemTotal", 0)
+        available = meminfo.get("MemAvailable", meminfo.get("MemFree", 0))
+        used = max(0, total - available)
+        mem = {"total": total, "used": used, "percent": (used / total * 100) if total else 0}
+    except (OSError, ValueError):
+        mem = {"total": 0, "used": 0, "percent": 0}
+    try:
+        uptime = float(Path("/proc/uptime").read_text().split()[0])
+    except (OSError, ValueError, IndexError):
+        uptime = 0
+    disk = shutil.disk_usage(str(Path.home()))
+    return {"status":"online","uptime_seconds":int(uptime),
+            "memory":mem,
+            "disk":{"total":disk.total,"used":disk.used,"percent":disk.used / disk.total * 100 if disk.total else 0}}
 
 @app.get("/api/services")
 def list_services():
