@@ -4,7 +4,7 @@
       "name": "sample-web",
       "label": "Sample Python web server",
       "command": ["python", "-m", "http.server", "9000", "--bind", "127.0.0.1"],
-      "cwd": "/data/data/com.termux/files/home",
+      "cwd": "public",
       "log_file": "logs/sample-web.log"
     }
   ]
