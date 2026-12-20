@@ -148,9 +148,10 @@ def start_service(name: str):
     spec=get_spec(name)
     if get_process(name):
         return {"ok":True,"message":"Already running"}
-    cwd=Path(spec["cwd"]).expanduser().resolve()
-    if not cwd.is_dir():
-        raise HTTPException(400,"Configured working directory does not exist")
+    configured_cwd = Path(spec["cwd"]).expanduser()
+    cwd = (ROOT / configured_cwd).resolve() if not configured_cwd.is_absolute() else configured_cwd.resolve()
+    if ROOT not in cwd.parents or not cwd.is_dir():
+        raise HTTPException(400,"Working directory must be an existing directory inside the project")
     if not spec["command"] or not all(isinstance(x,str) for x in spec["command"]):
         raise HTTPException(400,"Invalid command")
     log=get_log_path(spec).open("ab")
