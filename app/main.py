@@ -168,6 +168,7 @@ def start_service(name: str):
         except ProcessLookupError:
             pass
         raise HTTPException(500,"Could not verify the new service process")
+    proc.start_ticks=ticks
     children[name]=proc
     state=read_state()
     state[name]={"pid":proc.pid,"start_ticks":ticks,"started_at":int(time.time())}
