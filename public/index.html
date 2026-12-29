@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Sample App · My Mobile Render Cloud</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0b1020;
+      color: #eef3ff;
+      padding: 20px;
+      text-align: center;
+    }
+    .card {
+      max-width: 440px;
+      background: #141d31;
+      border: 1px solid #283552;
+      border-radius: 18px;
+      padding: 28px 24px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      background: rgba(61, 220, 151, 0.14);
+      color: #3ddc97;
+      margin-bottom: 12px;
+    }
+    p { color: #96a5c2; line-height: 1.5; }
+    a { color: #7b93ff; text-decoration: none; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <span class="badge">Running locally</span>
+    <h1>Sample site is live</h1>
+    <p>Served straight from <code>public/index.html</code> on your Android device via My Mobile Render Cloud.</p>
+    <p><a href="http://127.0.0.1:8765">← Back to Dashboard</a></p>
+  </main>
+</body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "name": "My Mobile Render Cloud",
+  "short_name": "RenderCloud",
+  "description": "Local-first hosting dashboard for Android & Termux",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#090e1a",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

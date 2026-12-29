@@ -1,40 +1,96 @@
-# My Mobile Render Cloud
+# Anti Render Server (`my-mobile-render-cloud`)
 
-A local-first, Render-inspired hosting control panel for Android using Termux. This is a phone-hosted starter, not a replacement for Render's global cloud infrastructure.
+A local-first, Render-inspired hosting dashboard for Android using Termux. Turn your phone into a clean, one-click control panel for your local Python, Node.js, and static web apps.
 
-## Included
-- Local dashboard and host metrics
-- Configurable service start/stop/restart
-- Per-service log capture
-- Loopback-only binding by default
-- Safe foundation for future GitHub deployment and tunnel support
+> Octop and Termux Bridge are treated as existing external services. This project does not modify their files or settings.
 
-Octop and Termux Bridge are treated as existing external services. This project does not modify their files or settings, and does not guess their launch commands.
+## What's included (v0.3.0)
+- **Mobile-first PWA dashboard** — installable to your Android home screen (*Add to Home screen*)
+- **One-click launcher scripts** — `Termux:Widget` home-screen shortcuts (`Start-Render-Cloud.sh` / `Stop-Render-Cloud.sh`) with automatic `termux-wake-lock` and browser launch
+- **Full service lifecycle** — Start, Stop, **Restart**, **Deploy** (`git pull --ff-only` + optional `build_command`), and **Open ↗** port links
+- **Add / Delete services from the UI** — includes quick presets for Python Static, FastAPI, and Node.js
+- **Per-app `.env` support** — secrets are loaded into the process only and never returned by the API
+- **Crash recovery** — optional `auto_restart` (capped at 3 attempts) and zombie-safe PID tracking across dashboard restarts
+- **Live logs** — selectable line count, auto-refresh toggle, and Clear Logs
+- **Loopback-only by default** — binds strictly to `127.0.0.1:8765` with strict path confinement inside the project folder
 
 ## Install in Termux
-    pkg update
-    pkg install python git -y
-    git clone https://github.com/GAP2883/my-mobile-render-cloud.git
-    cd my-mobile-render-cloud
-    bash scripts/install-termux.sh
+```bash
+pkg update
+pkg install python git -y
+git clone https://github.com/GAP2883/anti-render-server.git
+cd anti-render-server
+bash scripts/install-termux.sh
+```
 
-## Start
-    bash scripts/start.sh
+The installer creates `logs/`, `config/`, `public/`, and `apps/`, installs `requirements.txt`, and initializes `config/services.json` from `config/services.example.json` if missing.
 
-Open http://127.0.0.1:8765 on the phone.
+## Start the dashboard
+```bash
+# Foreground
+bash scripts/start.sh
+
+# Background + open in your Android browser
+bash scripts/start.sh --bg --open
+
+# Stop background dashboard + release wake-lock
+bash scripts/stop.sh
+```
+
+Open **http://127.0.0.1:8765** on your phone.
+
+## Run as a 1-click app on your phone
+You have two options (they work great together):
+
+1. **One-tap launcher with Termux:Widget**
+   - Install **Termux:Widget** from F-Droid.
+   - Run:
+     ```bash
+     bash scripts/setup-shortcuts.sh
+     ```
+   - Add the **Termux:Widget** shortcut to your Android home screen.
+   - Tap **`Start-Render-Cloud.sh`** to start the dashboard in the background, enable wake-lock, and open it in one tap. Tap **`Stop-Render-Cloud.sh`** when done.
+2. **Installable Dashboard App (PWA)**
+   - With the dashboard open in Chrome on Android, tap menu (**⋮**) → **Add to Home screen** / **Install app**.
+   - It opens full-screen as a standalone **RenderCloud** app.
 
 ## Service configuration
-The installer creates config/services.json from config/services.example.json. Edit it to register services you have verified. Each service uses a command argument array, working directory, and log file. Do not put secrets in this file.
+Use **+ Add Service** in the dashboard, or edit `config/services.json`:
+```json
+{
+  "services": [
+    {
+      "name": "sample-web",
+      "label": "Sample Python web server",
+      "command": ["python", "-m", "http.server", "9000", "--bind", "127.0.0.1"],
+      "cwd": "public",
+      "log_file": "logs/sample-web.log",
+      "port": 9000,
+      "env_file": "apps/sample-web/.env",
+      "build_command": ["python", "-m", "pip", "install", "-r", "requirements.txt"],
+      "auto_restart": false
+    }
+  ]
+}
+```
+Only `name`, `label`, `command`, `cwd`, and `log_file` are required. Put secrets in a gitignored `.env` file, never in `services.json`.
 
-## Security and Android limits
-The dashboard listens only on 127.0.0.1. Do not expose it publicly without authentication, HTTPS, and reviewed access controls. Android battery optimization, Doze, memory pressure, and vendor restrictions can stop background processes; 24/7 uptime is not guaranteed.
+## Android reliability tips
+- Disable battery optimization for **Termux** and **Termux:Widget** in Android settings.
+- `scripts/start.sh` runs `termux-wake-lock` automatically when available.
+- Keep the dashboard on `127.0.0.1`; do not expose it publicly without authentication, HTTPS, and reviewed access controls (for private remote access, prefer Tailscale).
+
+## Run tests
+```bash
+python -m unittest discover -s tests -v
+```
 
 ## Roadmap
-1. Local host dashboard and service lifecycle
-2. Persistent process tracking and richer logs
-3. GitHub-based app deployment
-4. Python and Node.js build/run profiles
-5. Authenticated remote access and tunnel support
+1. Local host dashboard and service lifecycle *(done)*
+2. Persistent process tracking, zombie-safe stop, and live logs *(done)*
+3. PWA dashboard & one-click Termux:Widget launcher *(done)*
+4. GitHub-based app clone/import directly from the UI
+5. Authenticated remote access (Tailscale / Cloudflare Tunnel guide)
 6. Octop and Termux Bridge integration after verifying their live interfaces
 
 License: MIT

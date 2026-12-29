@@ -1,36 +1,896 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My Mobile Render Cloud</title>
-<style>
-:root{color-scheme:dark;--bg:#0b1020;--panel:#151d31;--muted:#91a0ba;--line:#293650;--green:#3ddc97;--red:#ff7185}
-*{box-sizing:border-box}body{margin:0;background:linear-gradient(140deg,#0b1020,#111a2c);color:#eef3ff;font:15px system-ui,sans-serif}
-main{max-width:1050px;margin:auto;padding:26px 18px 60px}.top,.section,.shead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-h1{font-size:25px;margin:0}.sub,.k,small,footer{color:var(--muted)}.pill{border:1px solid var(--line);padding:7px 11px;border-radius:99px;color:var(--green)}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:13px;margin:24px 0}.card,.service{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:17px}
-.k{font-size:13px}.v{font-size:25px;font-weight:700;margin-top:7px}.section{margin:28px 0 13px}.services{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:13px}
-.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);margin-right:6px}.dot.on{background:var(--green)}
-.actions{display:flex;gap:8px;margin-top:16px}button{border:1px solid var(--line);background:#202c46;color:#fff;padding:8px 13px;border-radius:9px;font-weight:600}button.primary{background:#596ce0}button:disabled{opacity:.4}
-#logs{white-space:pre-wrap;overflow:auto;max-height:300px;background:#080d18;border:1px solid var(--line);padding:13px;border-radius:10px;color:#b9c7df;font:12px monospace}footer{margin-top:35px;font-size:12px}
-</style></head><body><main>
-<div class="top"><div><h1>My Mobile Render Cloud</h1><div class="sub">Your Android · Local hosting control panel</div></div><span class="pill" id="hoststatus">Connecting</span></div>
-<div class="grid"><div class="card"><div class="k">Memory usage</div><div class="v" id="memory">—</div><small id="memorydetail">Waiting</small></div>
-<div class="card"><div class="k">Storage usage</div><div class="v" id="disk">—</div><small id="diskdetail">Home filesystem</small></div>
-<div class="card"><div class="k">Device uptime</div><div class="v" id="uptime">—</div><small>Since last boot</small></div></div>
-<div class="section"><h2>Managed services</h2><button onclick="refresh()">Refresh</button></div><div class="services" id="services"><div class="card">Loading…</div></div>
-<div class="section"><h2>Service logs</h2><small id="logtitle">Select a service</small></div><pre id="logs">No service selected.</pre>
-<footer>Local-only starter · Keep this panel on 127.0.0.1 · Android may suspend background processes.</footer></main>
-<script>
-const fmt=n=>{const u=['B','KB','MB','GB'];let i=0;while(n>=1024&&i<3){n/=1024;i++}return n.toFixed(1)+' '+u[i]};
-async function api(url,options={}){const r=await fetch(url,options);const d=await r.json();if(!r.ok)throw Error(d.detail||'Request failed');return d}
-async function refresh(){try{
-const h=await api('/api/health');hoststatus.textContent='Host online';memory.textContent=h.memory.percent.toFixed(0)+'%';memorydetail.textContent=fmt(h.memory.used)+' / '+fmt(h.memory.total);disk.textContent=h.disk.percent.toFixed(0)+'%';diskdetail.textContent=fmt(h.disk.used)+' / '+fmt(h.disk.total);
-const s=h.uptime_seconds;uptime.textContent=Math.floor(s/86400)+'d '+Math.floor(s%86400/3600)+'h';
-const list=await api('/api/services');services.innerHTML='';
-if(!list.length)services.innerHTML='<div class="card">No services configured. Review config/services.example.json and create config/services.json.</div>';
-list.forEach(x=>{const el=document.createElement('div');el.className='service';el.innerHTML='<div class="shead"><strong></strong><span class="state"></span></div><small></small><div class="actions"><button class="primary">Start</button><button>Stop</button><button>Logs</button></div>';
-el.querySelector('strong').textContent=x.label;el.querySelector('.state').innerHTML='<i class="dot '+(x.running?'on':'')+'"></i>'+(x.running?'Running · PID '+x.pid:'Stopped');el.querySelector('small').textContent=x.name;
-const b=el.querySelectorAll('button');b[0].disabled=x.running;b[1].disabled=!x.running;b[0].onclick=()=>act(x.name,'start');b[1].onclick=()=>act(x.name,'stop');b[2].onclick=()=>showLogs(x.name);services.appendChild(el)});
-}catch(e){hoststatus.textContent='Offline';console.error(e)}}
-async function act(name,action){try{await api('/api/services/'+encodeURIComponent(name)+'/'+action,{method:'POST'});await refresh()}catch(e){alert(e.message)}}
-async function showLogs(name){try{const d=await api('/api/services/'+encodeURIComponent(name)+'/logs');logtitle.textContent=name;logs.textContent=d.lines.join('\n')||'No logs yet.'}catch(e){logs.textContent=e.message}}
-refresh();setInterval(refresh,5000);
-</script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
+  <title>My Mobile Render Cloud</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #080d18;
+      --bg-2: #0f172a;
+      --panel: #131c31;
+      --panel-hover: #18233d;
+      --line: #25324f;
+      --text: #eef3ff;
+      --muted: #8f9fba;
+      --accent: #5e72f3;
+      --accent-soft: rgba(94, 114, 243, 0.16);
+      --green: #3ddc97;
+      --green-soft: rgba(61, 220, 151, 0.14);
+      --red: #ff6b81;
+      --red-soft: rgba(255, 107, 129, 0.14);
+      --amber: #f7c948;
+      --amber-soft: rgba(247, 201, 72, 0.14);
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background: radial-gradient(circle at top right, #162244 0%, var(--bg) 52%);
+      color: var(--text);
+      font: 14px/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      padding-bottom: env(safe-area-inset-bottom, 20px);
+    }
+    main { max-width: 1080px; margin: 0 auto; padding: 18px 16px 56px; }
+    button, input, select { font: inherit; }
+    button {
+      border: 1px solid var(--line);
+      background: #1d2842;
+      color: var(--text);
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
+    }
+    button:hover:not(:disabled) { background: #263457; border-color: #3a4d78; }
+    button:active:not(:disabled) { transform: scale(0.98); }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.primary:hover:not(:disabled) { background: #6e80ff; }
+    button.success { background: var(--green-soft); border-color: rgba(61,220,151,0.35); color: var(--green); }
+    button.danger { background: var(--red-soft); border-color: rgba(255,107,129,0.35); color: var(--red); }
+    button.ghost { background: transparent; }
+
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand img { width: 38px; height: 38px; border-radius: 10px; flex-shrink: 0; }
+    h1 { font-size: 20px; margin: 0; letter-spacing: -0.02em; }
+    .sub { color: var(--muted); font-size: 12px; }
+    .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid rgba(61, 220, 151, 0.35);
+      background: var(--green-soft);
+      color: var(--green);
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .pill.offline {
+      border-color: rgba(255, 107, 129, 0.4);
+      background: var(--red-soft);
+      color: var(--red);
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+      display: inline-block;
+    }
+    .dot.on { background: var(--green); }
+    .dot.off { background: var(--red); }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 22px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 14px 15px;
+    }
+    .k { color: var(--muted); font-size: 12px; }
+    .v { font-size: 22px; font-weight: 700; margin: 5px 0 2px; letter-spacing: -0.02em; }
+    .bar {
+      height: 4px;
+      background: #1e2943;
+      border-radius: 99px;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+    .bar > span { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--green)); width: 0%; }
+    small { color: var(--muted); font-size: 12px; }
+
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin: 22px 0 12px;
+    }
+    .section-head h2 { font-size: 16px; margin: 0; }
+    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .services {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr));
+      gap: 12px;
+    }
+    .service {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .service-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .service-title { font-weight: 700; font-size: 15px; }
+    .service-id { color: var(--muted); font-size: 12px; font-family: ui-monospace, SFMono-Regular, monospace; }
+    .state-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .state-badge.on { background: var(--green-soft); color: var(--green); }
+    .state-badge.off { background: rgba(143, 159, 186, 0.14); color: var(--muted); }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+    .chip {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      color: var(--muted);
+      background: rgba(255,255,255,0.02);
+    }
+    .chip.port { color: #9db0ff; border-color: rgba(94,114,243,0.4); background: var(--accent-soft); }
+    .chip.git { color: var(--amber); border-color: rgba(247,201,72,0.35); background: var(--amber-soft); }
+    .cmd-preview {
+      font: 11.5px/1.35 ui-monospace, SFMono-Regular, monospace;
+      color: #a9b9d6;
+      background: #0a1020;
+      border: 1px solid #1d2842;
+      border-radius: 9px;
+      padding: 7px 9px;
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+    .err-box {
+      font-size: 12px;
+      color: var(--red);
+      background: var(--red-soft);
+      border: 1px solid rgba(255,107,129,0.28);
+      border-radius: 9px;
+      padding: 7px 9px;
+      word-break: break-word;
+    }
+    .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .actions button, .actions a.btn {
+      padding: 7px 10px;
+      font-size: 12px;
+      border-radius: 9px;
+      text-decoration: none;
+    }
+    a.btn {
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid rgba(94,114,243,0.4);
+      background: var(--accent-soft);
+      color: #b4c2ff;
+      font-weight: 600;
+    }
+    .logs-card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 13px;
+    }
+    pre#logs {
+      margin: 10px 0 0;
+      background: #070b14;
+      border: 1px solid #1f2b47;
+      border-radius: 10px;
+      padding: 12px;
+      color: #c2d0ea;
+      font: 12px/1.45 ui-monospace, SFMono-Regular, monospace;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 320px;
+      min-height: 110px;
+      overflow: auto;
+    }
+    .toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    select.small {
+      background: #1d2842;
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 12px;
+    }
+
+    dialog {
+      width: min(520px, calc(100vw - 24px));
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 0;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.55);
+    }
+    dialog::backdrop { background: rgba(4, 8, 16, 0.72); backdrop-filter: blur(4px); }
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 15px 18px;
+      border-bottom: 1px solid var(--line);
+    }
+    .modal-head h3 { margin: 0; font-size: 16px; }
+    .modal-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+    .modal-foot {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      padding: 12px 18px;
+      border-top: 1px solid var(--line);
+    }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field label { font-size: 12px; color: var(--muted); font-weight: 600; }
+    .field input {
+      background: #0a1020;
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      padding: 9px 11px;
+      font-size: 13px;
+    }
+    .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .preset-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .code-box {
+      background: #0a1020;
+      border: 1px solid #1f2b47;
+      border-radius: 9px;
+      padding: 9px 11px;
+      font: 12px/1.4 ui-monospace, SFMono-Regular, monospace;
+      color: #c2d0ea;
+      white-space: pre-line;
+      overflow-x: auto;
+    }
+
+    #toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+      transform: translateX(-50%) translateY(20px);
+      background: #1a2642;
+      color: var(--text);
+      border: 1px solid var(--line);
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 50;
+      max-width: calc(100vw - 24px);
+      text-align: center;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    #toast.err { border-color: rgba(255,107,129,0.5); background: #2c1420; color: #ff9bac; }
+
+    footer { margin-top: 26px; color: var(--muted); font-size: 12px; text-align: center; }
+
+    @media (max-width: 720px) {
+      .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .field-row { grid-template-columns: 1fr; }
+      main { padding: 14px 12px 48px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="topbar">
+      <div class="brand">
+        <img src="/icon.svg" alt="RenderCloud icon">
+        <div>
+          <h1>My Mobile Render Cloud</h1>
+          <div class="sub">Local Android hosting dashboard · 127.0.0.1:8765</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <span class="pill" id="host-status"><i class="dot"></i><span>Connecting</span></span>
+        <button id="btn-app" type="button">Phone App</button>
+        <button id="btn-add" type="button" class="primary">+ Add Service</button>
+      </div>
+    </header>
+
+    <section class="stats" aria-label="System metrics">
+      <div class="card">
+        <div class="k">Services running</div>
+        <div class="v" id="stat-running">—</div>
+        <small id="stat-total">Checking…</small>
+      </div>
+      <div class="card">
+        <div class="k">Memory usage</div>
+        <div class="v" id="stat-mem">—</div>
+        <small id="stat-mem-detail">Waiting</small>
+        <div class="bar"><span id="bar-mem"></span></div>
+      </div>
+      <div class="card">
+        <div class="k">Storage usage</div>
+        <div class="v" id="stat-disk">—</div>
+        <small id="stat-disk-detail">Home filesystem</small>
+        <div class="bar"><span id="bar-disk"></span></div>
+      </div>
+      <div class="card">
+        <div class="k">Device uptime</div>
+        <div class="v" id="stat-uptime">—</div>
+        <small id="stat-env">Since last boot</small>
+      </div>
+    </section>
+
+    <section>
+      <div class="section-head">
+        <h2>Managed services</h2>
+        <div class="row">
+          <button id="btn-refresh" type="button">Refresh</button>
+        </div>
+      </div>
+      <div class="services" id="services">
+        <div class="card">Loading services…</div>
+      </div>
+    </section>
+
+    <section>
+      <div class="section-head">
+        <h2>Service logs</h2>
+        <div class="row">
+          <small id="log-title">Select a service</small>
+          <select id="log-lines" class="small" aria-label="Log line count">
+            <option value="50">50 lines</option>
+            <option value="100" selected>100 lines</option>
+            <option value="250">250 lines</option>
+          </select>
+          <label class="toggle"><input id="log-auto" type="checkbox" checked> Auto-refresh</label>
+          <button id="btn-log-refresh" type="button">Reload</button>
+          <button id="btn-log-clear" type="button">Clear</button>
+        </div>
+      </div>
+      <div class="logs-card">
+        <pre id="logs">Select a service and tap "Logs" to inspect output.</pre>
+      </div>
+    </section>
+
+    <footer>
+      Loopback-only starter (<code>127.0.0.1</code>) · Keep Termux battery optimization disabled for reliable local apps.
+    </footer>
+  </main>
+
+  <dialog id="add-modal">
+    <form id="add-form" method="dialog">
+      <div class="modal-head">
+        <h3>Add local service</h3>
+        <button type="button" class="ghost" id="btn-add-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label>Quick presets</label>
+          <div class="preset-row">
+            <button type="button" data-preset="static">Python Static</button>
+            <button type="button" data-preset="fastapi">FastAPI</button>
+            <button type="button" data-preset="node">Node.js</button>
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="f-name">Service ID</label>
+            <input id="f-name" name="name" placeholder="my-api" pattern="[a-zA-Z0-9_-]{1,40}" required>
+          </div>
+          <div class="field">
+            <label for="f-label">Display Name</label>
+            <input id="f-label" name="label" placeholder="My Local API" required>
+          </div>
+        </div>
+        <div class="field">
+          <label for="f-command">Start Command (JSON array or space-separated)</label>
+          <input id="f-command" name="command" placeholder='python -m http.server 9001 --bind 127.0.0.1' required>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="f-cwd">Folder (inside project)</label>
+            <input id="f-cwd" name="cwd" value="apps/my-api" required>
+          </div>
+          <div class="field">
+            <label for="f-port">Port (optional)</label>
+            <input id="f-port" name="port" type="number" min="1" max="65535" placeholder="9001">
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="f-env">Env file (optional)</label>
+            <input id="f-env" name="env_file" placeholder="apps/my-api/.env">
+          </div>
+          <div class="field">
+            <label for="f-build">Build command (optional)</label>
+            <input id="f-build" name="build_command" placeholder="pip install -r requirements.txt">
+          </div>
+        </div>
+        <label class="toggle">
+          <input id="f-autorestart" type="checkbox"> Auto-restart if it crashes (max 3 attempts)
+        </label>
+      </div>
+      <div class="modal-foot">
+        <button type="button" id="btn-add-cancel">Cancel</button>
+        <button type="submit" class="primary">Save Service</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="app-modal">
+    <div class="modal-head">
+      <h3>One-click Phone App Setup</h3>
+      <button type="button" class="ghost" id="btn-app-close">✕</button>
+    </div>
+    <div class="modal-body">
+      <div>
+        <strong>1. Install Dashboard as an App (PWA)</strong>
+        <p class="sub" style="margin:4px 0 8px;">In Chrome on Android, open menu (⋮) → <b>Add to Home screen</b> / <b>Install app</b>.</p>
+        <button type="button" id="btn-pwa-install" class="primary" hidden>Install Dashboard App</button>
+      </div>
+      <div>
+        <strong>2. One-tap Home Screen Launcher (Termux:Widget)</strong>
+        <p class="sub" style="margin:4px 0 6px;">Install the <b>Termux:Widget</b> app from F-Droid, then run:</p>
+        <div class="code-box">bash scripts/setup-shortcuts.sh</div>
+        <p class="sub" style="margin:6px 0 0;">This adds <b>Start Render Cloud</b> and <b>Stop Render Cloud</b> widgets so one tap starts the server, locks wake-lock, and opens this dashboard.</p>
+      </div>
+      <div id="sys-info-box" class="code-box">Checking environment…</div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" id="btn-app-done" class="primary">Done</button>
+    </div>
+  </dialog>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const byId = (id) => document.getElementById(id);
+    const els = {
+      status: byId("host-status"),
+      running: byId("stat-running"),
+      total: byId("stat-total"),
+      mem: byId("stat-mem"),
+      memDetail: byId("stat-mem-detail"),
+      barMem: byId("bar-mem"),
+      disk: byId("stat-disk"),
+      diskDetail: byId("stat-disk-detail"),
+      barDisk: byId("bar-disk"),
+      uptime: byId("stat-uptime"),
+      env: byId("stat-env"),
+      services: byId("services"),
+      logTitle: byId("log-title"),
+      logLines: byId("log-lines"),
+      logAuto: byId("log-auto"),
+      logs: byId("logs"),
+      addModal: byId("add-modal"),
+      addForm: byId("add-form"),
+      appModal: byId("app-modal"),
+      sysInfoBox: byId("sys-info-box"),
+      pwaInstall: byId("btn-pwa-install"),
+      toast: byId("toast"),
+    };
+
+    let activeLogService = null;
+    let deferredPrompt = null;
+    let toastTimer = null;
+
+    const fmtBytes = (n) => {
+      const units = ["B", "KB", "MB", "GB", "TB"];
+      let i = 0;
+      let val = Number(n) || 0;
+      while (val >= 1024 && i < units.length - 1) { val /= 1024; i++; }
+      return `${val.toFixed(1)} ${units[i]}`;
+    };
+
+    const fmtUptime = (secs) => {
+      const s = Math.max(0, Number(secs) || 0);
+      const d = Math.floor(s / 86400);
+      const h = Math.floor((s % 86400) / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      if (d > 0) return `${d}d ${h}h`;
+      if (h > 0) return `${h}h ${m}m`;
+      return `${m}m`;
+    };
+
+    const toast = (msg, isError = false) => {
+      els.toast.textContent = msg;
+      els.toast.className = isError ? "show err" : "show";
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { els.toast.className = ""; }, 3200);
+    };
+
+    const parseCommand = (raw) => {
+      const trimmed = raw.trim();
+      if (!trimmed) return [];
+      if (trimmed.startsWith("[")) {
+        const parsed = JSON.parse(trimmed);
+        if (!Array.isArray(parsed) || !parsed.every((x) => typeof x === "string" && x.trim())) {
+          throw new Error("Command JSON must be an array of non-empty strings");
+        }
+        return parsed;
+      }
+      const tokens = [];
+      const re = /"([^"]*)"|'([^']*)'|(\S+)/g;
+      let match;
+      while ((match = re.exec(trimmed)) !== null) {
+        tokens.push(match[1] ?? match[2] ?? match[3]);
+      }
+      return tokens;
+    };
+
+    async function api(url, options = {}) {
+      const res = await fetch(url, options);
+      let data = null;
+      try { data = await res.json(); } catch (_) {}
+      if (!res.ok) {
+        throw new Error((data && data.detail) || `Request failed (${res.status})`);
+      }
+      return data;
+    }
+
+    function setOnline(online, version) {
+      els.status.classList.toggle("offline", !online);
+      els.status.querySelector("span").textContent = online ? `Online · v${version || "0.3"}` : "Offline";
+    }
+
+    function renderServices(list) {
+      els.services.innerHTML = "";
+      if (!list.length) {
+        const empty = document.createElement("div");
+        empty.className = "card";
+        empty.textContent = "No services configured yet. Tap \"+ Add Service\" to register your first local app.";
+        els.services.appendChild(empty);
+        return;
+      }
+      list.forEach((svc) => {
+        const card = document.createElement("article");
+        card.className = "service";
+
+        const head = document.createElement("div");
+        head.className = "service-head";
+
+        const left = document.createElement("div");
+        const title = document.createElement("div");
+        title.className = "service-title";
+        title.textContent = svc.label;
+        const id = document.createElement("div");
+        id.className = "service-id";
+        id.textContent = `${svc.name} · ${svc.cwd}`;
+        left.append(title, id);
+
+        const badge = document.createElement("span");
+        badge.className = `state-badge ${svc.running ? "on" : "off"}`;
+        const dot = document.createElement("i");
+        dot.className = `dot ${svc.running ? "on" : "off"}`;
+        badge.append(dot, document.createTextNode(svc.running ? `PID ${svc.pid}` : "Stopped"));
+        head.append(left, badge);
+
+        const chips = document.createElement("div");
+        chips.className = "chips";
+        if (svc.port) {
+          const c = document.createElement("span");
+          c.className = "chip port";
+          c.textContent = `:${svc.port}`;
+          chips.appendChild(c);
+        }
+        if (svc.has_git) {
+          const c = document.createElement("span");
+          c.className = "chip git";
+          c.textContent = "git";
+          chips.appendChild(c);
+        }
+        if (svc.has_env_file) {
+          const c = document.createElement("span");
+          c.className = "chip";
+          c.textContent = ".env";
+          chips.appendChild(c);
+        }
+        if (svc.auto_restart) {
+          const c = document.createElement("span");
+          c.className = "chip";
+          c.textContent = "auto-restart";
+          chips.appendChild(c);
+        }
+        if (!svc.cwd_exists) {
+          const c = document.createElement("span");
+          c.className = "chip";
+          c.style.color = "var(--red)";
+          c.textContent = "missing folder";
+          chips.appendChild(c);
+        }
+
+        const cmd = document.createElement("div");
+        cmd.className = "cmd-preview";
+        cmd.textContent = svc.command.join(" ");
+
+        card.append(head, chips, cmd);
+
+        if (svc.last_error) {
+          const err = document.createElement("div");
+          err.className = "err-box";
+          err.textContent = svc.last_error;
+          card.appendChild(err);
+        }
+
+        const actions = document.createElement("div");
+        actions.className = "actions";
+
+        const makeBtn = (label, cls, disabled, onClick) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.textContent = label;
+          if (cls) b.className = cls;
+          b.disabled = disabled;
+          b.onclick = onClick;
+          return b;
+        };
+
+        actions.appendChild(makeBtn("Start", "success", svc.running, () => runAction(svc.name, "start", `Started ${svc.name}`)));
+        actions.appendChild(makeBtn("Stop", "danger", !svc.running, () => runAction(svc.name, "stop", `Stopped ${svc.name}`)));
+        actions.appendChild(makeBtn("Restart", "", false, () => runAction(svc.name, "restart", `Restarted ${svc.name}`)));
+        if (svc.has_git || svc.build_command) {
+          actions.appendChild(makeBtn("Deploy", "primary", false, () => runAction(svc.name, "deploy", `Deployed ${svc.name}`)));
+        }
+        actions.appendChild(makeBtn("Logs", "", false, () => showLogs(svc.name)));
+        if (svc.url && svc.running) {
+          const a = document.createElement("a");
+          a.className = "btn";
+          a.href = svc.url;
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+          a.textContent = "Open ↗";
+          actions.appendChild(a);
+        }
+        actions.appendChild(makeBtn("Delete", "ghost", false, () => removeService(svc.name, svc.label)));
+
+        card.appendChild(actions);
+        els.services.appendChild(card);
+      });
+    }
+
+    async function runAction(name, action, successMsg) {
+      try {
+        toast(`${action[0].toUpperCase() + action.slice(1)}ing ${name}…`);
+        await api(`/api/services/${encodeURIComponent(name)}/${action}`, { method: "POST" });
+        toast(successMsg);
+        await refresh();
+        if (activeLogService === name) await showLogs(name, true);
+      } catch (err) {
+        toast(err.message, true);
+      }
+    }
+
+    async function removeService(name, label) {
+      if (!confirm(`Remove "${label}" (${name}) from the dashboard? Your app files will NOT be deleted.`)) return;
+      try {
+        await api(`/api/services/${encodeURIComponent(name)}`, { method: "DELETE" });
+        if (activeLogService === name) {
+          activeLogService = null;
+          els.logTitle.textContent = "Select a service";
+          els.logs.textContent = "Service removed.";
+        }
+        toast(`Removed ${name}`);
+        await refresh();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    }
+
+    async function showLogs(name, silent = false) {
+      activeLogService = name;
+      els.logTitle.textContent = name;
+      try {
+        const lines = els.logLines.value || "100";
+        const data = await api(`/api/services/${encodeURIComponent(name)}/logs?lines=${encodeURIComponent(lines)}`);
+        els.logs.textContent = data.lines.join("\n") || "No logs yet.";
+        if (!silent) els.logs.scrollTop = els.logs.scrollHeight;
+      } catch (err) {
+        els.logs.textContent = err.message;
+      }
+    }
+
+    async function refresh() {
+      try {
+        const h = await api("/api/health");
+        setOnline(true, h.version);
+        els.running.textContent = `${h.services.running}`;
+        els.total.textContent = `of ${h.services.total} configured`;
+        els.mem.textContent = `${h.memory.percent.toFixed(0)}%`;
+        els.memDetail.textContent = `${fmtBytes(h.memory.used)} / ${fmtBytes(h.memory.total)}`;
+        els.barMem.style.width = `${Math.min(100, h.memory.percent).toFixed(1)}%`;
+        els.disk.textContent = `${h.disk.percent.toFixed(0)}%`;
+        els.diskDetail.textContent = `${fmtBytes(h.disk.used)} / ${fmtBytes(h.disk.total)}`;
+        els.barDisk.style.width = `${Math.min(100, h.disk.percent).toFixed(1)}%`;
+        els.uptime.textContent = fmtUptime(h.uptime_seconds);
+        const list = await api("/api/services");
+        renderServices(list);
+        if (activeLogService && els.logAuto.checked) {
+          await showLogs(activeLogService, true);
+        }
+      } catch (err) {
+        setOnline(false);
+        console.error(err);
+      }
+    }
+
+    async function openAppModal() {
+      els.appModal.showModal();
+      try {
+        const info = await api("/api/system/info");
+        els.sysInfoBox.textContent = [
+          `Runtime: ${info.is_termux ? "Android Termux" : "Linux"} · Python ${info.python}`,
+          `Wake-lock tool: ${info.has_wake_lock ? "available" : "not installed"}`,
+          `Termux:Widget folder: ${info.has_shortcuts_dir ? "ready (~/.shortcuts)" : "not created yet"}`,
+          `Dashboard URL: ${info.bind}`,
+        ].join("\n");
+      } catch (err) {
+        els.sysInfoBox.textContent = err.message;
+      }
+    }
+
+    const presets = {
+      static: {
+        name: "static-site",
+        label: "Static Web Site",
+        command: "python -m http.server 9001 --bind 127.0.0.1",
+        cwd: "apps/static-site",
+        port: "9001",
+        build: "",
+      },
+      fastapi: {
+        name: "my-fastapi",
+        label: "FastAPI App",
+        command: "python -m uvicorn main:app --host 127.0.0.1 --port 8000",
+        cwd: "apps/my-fastapi",
+        port: "8000",
+        build: "python -m pip install -r requirements.txt",
+      },
+      node: {
+        name: "my-node-app",
+        label: "Node.js App",
+        command: "node server.js",
+        cwd: "apps/my-node-app",
+        port: "3000",
+        build: "npm install",
+      },
+    };
+
+    document.querySelectorAll("[data-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const p = presets[btn.dataset.preset];
+        if (!p) return;
+        byId("f-name").value = p.name;
+        byId("f-label").value = p.label;
+        byId("f-command").value = p.command;
+        byId("f-cwd").value = p.cwd;
+        byId("f-port").value = p.port;
+        byId("f-build").value = p.build;
+      });
+    });
+
+    els.addForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const portVal = byId("f-port").value.trim();
+        const buildRaw = byId("f-build").value.trim();
+        const payload = {
+          name: byId("f-name").value.trim(),
+          label: byId("f-label").value.trim(),
+          command: parseCommand(byId("f-command").value),
+          cwd: byId("f-cwd").value.trim(),
+          port: portVal ? Number(portVal) : null,
+          env_file: byId("f-env").value.trim() || null,
+          build_command: buildRaw ? parseCommand(buildRaw) : null,
+          auto_restart: byId("f-autorestart").checked,
+          create_cwd: true,
+        };
+        await api("/api/services", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        els.addModal.close();
+        els.addForm.reset();
+        toast(`Added ${payload.name}`);
+        await refresh();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    });
+
+    byId("btn-refresh").onclick = refresh;
+    byId("btn-add").onclick = () => els.addModal.showModal();
+    byId("btn-add-close").onclick = () => els.addModal.close();
+    byId("btn-add-cancel").onclick = () => els.addModal.close();
+    byId("btn-app").onclick = openAppModal;
+    byId("btn-app-close").onclick = () => els.appModal.close();
+    byId("btn-app-done").onclick = () => els.appModal.close();
+    byId("btn-log-refresh").onclick = () => activeLogService && showLogs(activeLogService);
+    byId("btn-log-clear").onclick = async () => {
+      if (!activeLogService) return;
+      try {
+        await api(`/api/services/${encodeURIComponent(activeLogService)}/logs/clear`, { method: "POST" });
+        els.logs.textContent = "No logs yet.";
+        toast(`Cleared logs for ${activeLogService}`);
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+    els.logLines.onchange = () => activeLogService && showLogs(activeLogService);
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      els.pwaInstall.hidden = false;
+    });
+    els.pwaInstall.onclick = async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      els.pwaInstall.hidden = true;
+    };
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+
+    refresh();
+    setInterval(refresh, 5000);
+  </script>
+</body>
+</html>
