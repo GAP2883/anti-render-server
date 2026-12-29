@@ -75,6 +75,15 @@ Use **+ Add Service** in the dashboard, or edit `config/services.json`:
 ```
 Only `name`, `label`, `command`, `cwd`, and `log_file` are required. Put secrets in a gitignored `.env` file, never in `services.json`.
 
+## ChatGPT Termux Bridge preset (`apps/chatgpt-bridge/`)
+This repo includes a standalone phone-side [`agent.py`](apps/chatgpt-bridge/agent.py) and [`bridge_supervisor.py`](apps/chatgpt-bridge/bridge_supervisor.py) built for Anti Render Server (your existing Render relay setup stays untouched):
+```bash
+cp apps/chatgpt-bridge/.env.example apps/chatgpt-bridge/.env
+nano apps/chatgpt-bridge/.env   # set BRIDGE_URL and DEVICE_TOKEN
+python -m pip install -r apps/chatgpt-bridge/requirements.txt
+```
+Then open the dashboard → **+ Add Service** → tap **`Bridge Supervisor`** → **Save Service** → **Start**.
+
 ## Android reliability tips
 - Disable battery optimization for **Termux** and **Termux:Widget** in Android settings.
 - `scripts/start.sh` runs `termux-wake-lock` automatically when available.

@@ -7,3 +7,7 @@ logs/*
 !logs/.gitkeep
 *.pid
 .DS_Store
+apps/chatgpt-bridge/.env
+apps/chatgpt-bridge/.bridge-*
+apps/chatgpt-bridge/bridge-agent.log
+

@@ -424,6 +424,7 @@
             <button type="button" data-preset="static">Python Static</button>
             <button type="button" data-preset="fastapi">FastAPI</button>
             <button type="button" data-preset="node">Node.js</button>
+            <button type="button" data-preset="bridge">Bridge Supervisor</button>
           </div>
         </div>
         <div class="field-row">
@@ -805,7 +806,19 @@
         command: "node server.js",
         cwd: "apps/my-node-app",
         port: "3000",
+        env: "",
         build: "npm install",
+        autoRestart: false,
+      },
+      bridge: {
+        name: "bridge-supervisor",
+        label: "ChatGPT Bridge Supervisor",
+        command: "python bridge_supervisor.py",
+        cwd: "apps/chatgpt-bridge",
+        port: "",
+        env: "apps/chatgpt-bridge/.env",
+        build: "python -m pip install -r requirements.txt",
+        autoRestart: true,
       },
     };
 
@@ -818,7 +831,9 @@
         byId("f-command").value = p.command;
         byId("f-cwd").value = p.cwd;
         byId("f-port").value = p.port;
+        byId("f-env").value = p.env || "";
         byId("f-build").value = p.build;
+        byId("f-autorestart").checked = Boolean(p.autoRestart);
       });
     });
 
