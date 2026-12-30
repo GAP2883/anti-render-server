@@ -10,4 +10,8 @@ logs/*
 apps/chatgpt-bridge/.env
 apps/chatgpt-bridge/.bridge-*
 apps/chatgpt-bridge/bridge-agent.log
+apps/chatgpt-bridge-server/.env
+apps/chatgpt-bridge-server/bridge.db*
+apps/chatgpt-bridge-server/media/
+
 

@@ -84,6 +84,9 @@ python -m pip install -r apps/chatgpt-bridge/requirements.txt
 ```
 Then open the dashboard → **+ Add Service** → tap **`Bridge Supervisor`** → **Save Service** → **Start**.
 
+### Optional: run `server.py` locally (`apps/chatgpt-bridge-server/`)
+To run the bridge relay server itself inside Anti Render Server (paired with an optional Cloudflare HTTPS Tunnel for ChatGPT access), see [`apps/chatgpt-bridge-server/README.md`](apps/chatgpt-bridge-server/README.md) and use the **`Bridge Server`** preset in **+ Add Service**.
+
 ## Android reliability tips
 - Disable battery optimization for **Termux** and **Termux:Widget** in Android settings.
 - `scripts/start.sh` runs `termux-wake-lock` automatically when available.

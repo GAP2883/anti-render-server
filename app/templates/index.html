@@ -427,6 +427,7 @@
             <button type="button" data-preset="fastapi">FastAPI</button>
             <button type="button" data-preset="node">Node.js</button>
             <button type="button" data-preset="bridge">Bridge Supervisor</button>
+            <button type="button" data-preset="bridgeserver">Bridge Server</button>
           </div>
         </div>
         <div class="field-row">
@@ -820,6 +821,16 @@
         cwd: "apps/chatgpt-bridge",
         port: "",
         env: "apps/chatgpt-bridge/.env",
+        build: "python -m pip install -r requirements.txt",
+        autoRestart: true,
+      },
+      bridgeserver: {
+        name: "bridge-server",
+        label: "ChatGPT Bridge Server",
+        command: "python -m uvicorn server:app --host 127.0.0.1 --port 8000",
+        cwd: "apps/chatgpt-bridge-server",
+        port: "8000",
+        env: "apps/chatgpt-bridge-server/.env",
         build: "python -m pip install -r requirements.txt",
         autoRestart: true,
       },
