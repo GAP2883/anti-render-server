@@ -254,6 +254,8 @@
 
     dialog {
       width: min(520px, calc(100vw - 24px));
+      max-height: calc(100dvh - 24px);
+      overflow-y: auto;
       background: var(--panel);
       color: var(--text);
       border: 1px solid var(--line);
@@ -412,7 +414,7 @@
   </main>
 
   <dialog id="add-modal">
-    <form id="add-form" method="dialog">
+    <form id="add-form" method="dialog" novalidate>
       <div class="modal-head">
         <h3>Add local service</h3>
         <button type="button" class="ghost" id="btn-add-close">✕</button>
@@ -464,10 +466,11 @@
         <label class="toggle">
           <input id="f-autorestart" type="checkbox"> Auto-restart if it crashes (max 3 attempts)
         </label>
+        <div id="add-error" class="err-box" role="alert" hidden></div>
       </div>
       <div class="modal-foot">
         <button type="button" id="btn-add-cancel">Cancel</button>
-        <button type="submit" class="primary">Save Service</button>
+        <button type="submit" id="btn-add-save" class="primary">Save Service</button>
       </div>
     </form>
   </dialog>
@@ -822,10 +825,23 @@
       },
     };
 
+    const addError = byId("add-error");
+    const saveBtn = byId("btn-add-save");
+    const showAddError = (msg) => {
+      if (!msg) {
+        addError.textContent = "";
+        addError.hidden = true;
+      } else {
+        addError.textContent = msg;
+        addError.hidden = false;
+      }
+    };
+
     document.querySelectorAll("[data-preset]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const p = presets[btn.dataset.preset];
         if (!p) return;
+        showAddError("");
         byId("f-name").value = p.name;
         byId("f-label").value = p.label;
         byId("f-command").value = p.command;
@@ -839,15 +855,32 @@
 
     els.addForm.addEventListener("submit", async (e) => {
       e.preventDefault();
+      showAddError("");
+      saveBtn.disabled = true;
+      saveBtn.textContent = "Saving…";
       try {
+        const name = byId("f-name").value.trim();
+        const label = byId("f-label").value.trim();
+        const cwd = byId("f-cwd").value.trim();
         const portVal = byId("f-port").value.trim();
         const buildRaw = byId("f-build").value.trim();
+        if (!/^[a-zA-Z0-9_-]{1,40}$/.test(name)) {
+          throw new Error("Service ID must be 1–40 letters, numbers, hyphens, or underscores (no spaces).");
+        }
+        if (!label) throw new Error("Display Name is required.");
+        if (!cwd) throw new Error("Folder is required.");
+        const command = parseCommand(byId("f-command").value);
+        if (!command.length) throw new Error("Start Command is required.");
+        const port = portVal ? Number(portVal) : null;
+        if (port !== null && (!Number.isInteger(port) || port < 1 || port > 65535)) {
+          throw new Error("Port must be a number between 1 and 65535.");
+        }
         const payload = {
-          name: byId("f-name").value.trim(),
-          label: byId("f-label").value.trim(),
-          command: parseCommand(byId("f-command").value),
-          cwd: byId("f-cwd").value.trim(),
-          port: portVal ? Number(portVal) : null,
+          name,
+          label,
+          command,
+          cwd,
+          port,
           env_file: byId("f-env").value.trim() || null,
           build_command: buildRaw ? parseCommand(buildRaw) : null,
           auto_restart: byId("f-autorestart").checked,
@@ -863,14 +896,18 @@
         toast(`Added ${payload.name}`);
         await refresh();
       } catch (err) {
-        toast(err.message, true);
+        showAddError(err.message || "Could not save service.");
+        toast(err.message || "Could not save service.", true);
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = "Save Service";
       }
     });
 
     byId("btn-refresh").onclick = refresh;
-    byId("btn-add").onclick = () => els.addModal.showModal();
-    byId("btn-add-close").onclick = () => els.addModal.close();
-    byId("btn-add-cancel").onclick = () => els.addModal.close();
+    byId("btn-add").onclick = () => { showAddError(""); els.addModal.showModal(); };
+    byId("btn-add-close").onclick = () => { showAddError(""); els.addModal.close(); };
+    byId("btn-add-cancel").onclick = () => { showAddError(""); els.addModal.close(); };
     byId("btn-app").onclick = openAppModal;
     byId("btn-app-close").onclick = () => els.appModal.close();
     byId("btn-app-done").onclick = () => els.appModal.close();
