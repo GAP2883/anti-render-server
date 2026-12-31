@@ -77,6 +77,31 @@ class BridgeIntegrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.supervisor.handle("shell")
 
+    def test_supervisor_auto_restart_and_stop_flag(self) -> None:
+        sup = self.supervisor
+        sup.child = None
+        sup._shutdown = False
+        sup._desired_running = True
+        sup._restart_attempts = 0
+        sup._next_restart_monotonic = 0.0
+
+        with mock.patch.object(sup, "start_agent", return_value="started (pid 123)") as start_mock:
+            msg = sup.ensure_agent_running(now=100.0)
+            self.assertEqual(msg, "auto-restart #1: started (pid 123)")
+            self.assertEqual(start_mock.call_count, 1)
+            # Inside backoff window: should not restart again immediately.
+            self.assertIsNone(sup.ensure_agent_running(now=102.0))
+            self.assertEqual(start_mock.call_count, 1)
+            # After backoff elapses: restarts again.
+            msg2 = sup.ensure_agent_running(now=110.0)
+            self.assertEqual(msg2, "auto-restart #2: started (pid 123)")
+            self.assertEqual(start_mock.call_count, 2)
+
+            # Explicit stop disables auto-restart.
+            sup.stop_agent(mark_stopped=True)
+            self.assertIsNone(sup.ensure_agent_running(now=500.0))
+            self.assertEqual(start_mock.call_count, 2)
+
     def test_dashboard_includes_bridge_supervisor_preset(self) -> None:
         html = (ROOT / "app" / "templates" / "index.html").read_text(encoding="utf-8")
         self.assertIn('data-preset="bridge"', html)

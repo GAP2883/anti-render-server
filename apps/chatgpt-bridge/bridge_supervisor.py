@@ -22,6 +22,13 @@ HEADERS: dict[str, str] = {}
 SESSION = requests.Session()
 child: subprocess.Popen | None = None
 _shutdown = False
+_desired_running = True
+_restart_attempts = 0
+_last_start_monotonic = 0.0
+_next_restart_monotonic = 0.0
+_STABLE_SECONDS = 30.0
+_BASE_BACKOFF_SECONDS = 5.0
+_MAX_BACKOFF_SECONDS = 60.0
 
 
 def load_dotenv_if_present(env_path: Path | None = None) -> None:
@@ -45,8 +52,13 @@ def load_dotenv_if_present(env_path: Path | None = None) -> None:
         os.environ.setdefault(key, val)
 
 
-def start_agent() -> str:
-    global child
+def _backoff_seconds(attempts: int) -> float:
+    return min(_MAX_BACKOFF_SECONDS, _BASE_BACKOFF_SECONDS * (2 ** min(max(0, attempts - 1), 4)))
+
+
+def start_agent(reset_backoff: bool = True) -> str:
+    global child, _desired_running, _restart_attempts, _last_start_monotonic, _next_restart_monotonic
+    _desired_running = True
     if child is not None and child.poll() is None:
         return "already running"
     if not AGENT.is_file():
@@ -62,14 +74,20 @@ def start_agent() -> str:
             env=os.environ.copy(),
         )
     PID_FILE.write_text(str(child.pid), encoding="ascii")
+    _last_start_monotonic = time.monotonic()
+    if reset_backoff:
+        _restart_attempts = 0
+        _next_restart_monotonic = 0.0
     time.sleep(1)
     if child.poll() is not None:
         raise RuntimeError(f"Agent exited during startup; inspect {LOG_FILE}")
     return f"started (pid {child.pid})"
 
 
-def stop_agent() -> str:
-    global child
+def stop_agent(mark_stopped: bool = True) -> str:
+    global child, _desired_running
+    if mark_stopped:
+        _desired_running = False
     if child is None or child.poll() is not None:
         child = None
         PID_FILE.unlink(missing_ok=True)
@@ -86,6 +104,30 @@ def stop_agent() -> str:
     return f"stopped (pid {pid})"
 
 
+def ensure_agent_running(now: float | None = None) -> str | None:
+    """Auto-restart agent.py with exponential backoff if it stopped unexpectedly."""
+    global _restart_attempts, _next_restart_monotonic
+    if not _desired_running or _shutdown:
+        return None
+    current = time.monotonic() if now is None else now
+    if child is not None and child.poll() is None:
+        if _last_start_monotonic and current - _last_start_monotonic >= _STABLE_SECONDS:
+            _restart_attempts = 0
+            _next_restart_monotonic = 0.0
+        return None
+    if current < _next_restart_monotonic:
+        return None
+    _restart_attempts += 1
+    try:
+        result = start_agent(reset_backoff=False)
+        _next_restart_monotonic = current + _backoff_seconds(_restart_attempts)
+        return f"auto-restart #{_restart_attempts}: {result}"
+    except Exception as exc:
+        delay = _backoff_seconds(_restart_attempts)
+        _next_restart_monotonic = current + delay
+        return f"auto-restart #{_restart_attempts} failed (retry in {int(delay)}s): {exc}"
+
+
 def agent_status() -> str:
     if child is not None and child.poll() is None:
         return f"running (pid {child.pid})"
@@ -98,9 +140,9 @@ def handle(action: str) -> str:
     if action == "start":
         return start_agent()
     if action == "stop":
-        return stop_agent()
+        return stop_agent(mark_stopped=True)
     if action == "restart":
-        stop_agent()
+        stop_agent(mark_stopped=False)
         return start_agent()
     raise ValueError("Unsupported supervisor action")
 
@@ -121,7 +163,7 @@ def _on_signal(_signum, _frame) -> None:
 
 
 def main() -> None:
-    global BASE, TOKEN, HEADERS, _shutdown
+    global BASE, TOKEN, HEADERS, _shutdown, _desired_running, _restart_attempts, _next_restart_monotonic
     load_dotenv_if_present()
     BASE = os.environ.get("BRIDGE_URL", "").rstrip("/")
     TOKEN = os.environ.get("DEVICE_TOKEN", "")
@@ -153,14 +195,22 @@ def main() -> None:
         except BlockingIOError:
             raise SystemExit("Bridge supervisor is already running")
 
-        print("Anti Render Server bridge supervisor started.", flush=True)
+        _desired_running = True
+        _restart_attempts = 0
+        _next_restart_monotonic = 0.0
+        print("Anti Render Server bridge supervisor started (auto-restart enabled).", flush=True)
         try:
             print(f"agent: {start_agent()}", flush=True)
         except Exception as exc:
+            _restart_attempts = 1
+            _next_restart_monotonic = time.monotonic() + _backoff_seconds(_restart_attempts)
             print(f"agent startup failed: {exc}", flush=True)
 
         try:
             while not _shutdown:
+                restarted = ensure_agent_running()
+                if restarted:
+                    print(restarted, flush=True)
                 try:
                     response = SESSION.get(f"{BASE}/supervisor/next", headers=HEADERS, timeout=45)
                     response.raise_for_status()
@@ -179,7 +229,7 @@ def main() -> None:
                     print(f"Supervisor connection error: {str(exc)[:250]}", flush=True)
                 time.sleep(4)
         finally:
-            print(f"agent: {stop_agent()}", flush=True)
+            print(f"agent: {stop_agent(mark_stopped=True)}", flush=True)
             try:
                 subprocess.run(
                     ["termux-wake-unlock"],
