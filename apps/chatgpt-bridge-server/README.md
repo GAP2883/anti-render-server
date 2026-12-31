@@ -19,15 +19,15 @@ This folder lets you run the **relay server** (`server.py`) of `chatgpt-termux-b
    - Health: `http://127.0.0.1:8000/health`
 
 ## Expose to ChatGPT over HTTPS (Cloudflare Tunnel)
-ChatGPT requires a public `https://` URL. To expose port `8000` when needed:
+### Option A — Quick tunnel with automatic sync (free, no domain needed)
 ```bash
 pkg install cloudflared -y
 bash apps/chatgpt-bridge-server/start-tunnel.sh
 ```
-Then put the generated tunnel hostname into:
-- `apps/chatgpt-bridge-server/.env` → `ALLOWED_HOSTS=<hostname>` (then **Restart** `bridge-server`)
-- `apps/chatgpt-bridge/.env` → `BRIDGE_URL=https://<hostname>` (then **Restart** `bridge-supervisor`)
-- Your ChatGPT MCP connector → `https://<hostname>/<MCP_PATH_SECRET>/mcp`
+This automatically detects the new `https://....trycloudflare.com` URL, updates `ALLOWED_HOSTS` and `BRIDGE_URL`, restarts both `bridge-server` and `bridge-supervisor`, and prints your ready-to-copy ChatGPT MCP URL. *(Or run `python apps/chatgpt-bridge-server/sync-tunnel.py <hostname>` anytime.)*
+
+### Option B — Permanent URL that never changes (Named Cloudflare Tunnel)
+If you own a domain on a free Cloudflare account, create a named tunnel once (`cloudflared tunnel login` → `cloudflared tunnel create anti-render` → `cloudflared tunnel route dns anti-render bridge.yourdomain.com`). Point `ALLOWED_HOSTS`, `BRIDGE_URL`, and ChatGPT to `bridge.yourdomain.com` once and they never change across restarts.
 
 ## Security & uptime notes
 - `server.py` binds to `127.0.0.1:8000` only; external traffic comes through the tunnel you explicitly start.

@@ -103,6 +103,25 @@ class BridgeServerTests(unittest.TestCase):
         self.assertIn("Bridge Server", html)
         self.assertIn("apps/chatgpt-bridge-server", html)
 
+    def test_sync_tunnel_updates_both_env_files(self) -> None:
+        spec = importlib.util.spec_from_file_location("ars_sync_tunnel", SERVER_DIR / "sync-tunnel.py")
+        assert spec and spec.loader
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            s_env = Path(tmp) / "server.env"
+            a_env = Path(tmp) / "agent.env"
+            s_env.write_text("ALLOWED_HOSTS=old.trycloudflare.com\nMCP_PATH_SECRET=sec123\n", encoding="utf-8")
+            a_env.write_text("BRIDGE_URL=https://old.trycloudflare.com\nDEVICE_TOKEN=tok\n", encoding="utf-8")
+
+            host = mod.apply_hostname("https://new-host.trycloudflare.com/", server_env=s_env, agent_env=a_env, restart=False)
+            self.assertEqual(host, "new-host.trycloudflare.com")
+            self.assertIn("ALLOWED_HOSTS=new-host.trycloudflare.com", s_env.read_text(encoding="utf-8"))
+            self.assertIn("MCP_PATH_SECRET=sec123", s_env.read_text(encoding="utf-8"))
+            self.assertIn("BRIDGE_URL=https://new-host.trycloudflare.com", a_env.read_text(encoding="utf-8"))
+            self.assertIn("DEVICE_TOKEN=tok", a_env.read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()
